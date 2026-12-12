@@ -6,6 +6,8 @@
 // optionally followed by a short tax flag some printers add ("12.99 T", "4.50 F").
 const PRICE_AT_END =
   /(?:^|[\s:])([-−–]?)\s*\(?\s*(?:USD\s*)?\$?\s*(\d{1,3}(?:,\d{3})+|\d+)[.,](\d{2})\)?\s*(-?)\s*(?:[A-Z]{1,3})?$/;
+// OCR sometimes drops the decimal point ("$7950"). Only trusted with a "$", since receipts print cents.
+const DOLLARS_NO_POINT = /(?:^|[\s:])\$\s*(\d{3,6})$/;
 
 const RULES = [
   // Order matters: "subtotal" must win over "total", and mixed "fees & taxes" counts as fees.
@@ -38,7 +40,7 @@ export function splitQty(label) {
     qty = Number(m[2] ?? m[3]) || 1;
     name = m[1];
   }
-  return { qty, name: name.replace(/^[-–•*·.\s]+|[\s.:…]+$/g, '').trim() };
+  return { qty, explicit: name !== label, name: name.replace(/^[-–•*·.\s]+|[\s.:…]+$/g, '').trim() };
 }
 
 function classify(label, cents) {
@@ -49,17 +51,72 @@ function classify(label, cents) {
 
 /** Lines that are just prices pair with the text line above them (common in HTML emails). */
 function looksLikeLabel(line) {
-  return /[a-z]/i.test(line) && line.length <= 80 && !/^(order|receipt|invoice|date|time|server|table|guest|check|phone|tel|www\.|http)/i.test(line);
+  return /[a-z]/i.test(line) && line.length <= 80
+    && !/^(order|receipt|invoice|date|time|server|table|guest|check|phone|tel|www\.|http)/i.test(line)
+    && !/\b(guests?|covers?|party of|seats?|table)\b/i.test(line);
+}
+
+/** A short text line that can finish the wrapped name of the item above ("Double)", "IPA"). */
+function isNameFragment(line) {
+  return looksLikeLabel(line) && line.length <= 40 && !/thank|visit|www\.|http|@|survey|feedback/i.test(line);
+}
+
+/** Tidy a wrapped-name fragment: OCR often reads a lone "$" (or "S") left over from the price column. */
+const cleanFragment = (line) => line.replace(/\s+[$S]$/, '').replace(/^[-–•*·\s]+/, '').trim();
+
+/** Find the price at the end of a line: { cents, label } or null. */
+function priceOf(line) {
+  const m = PRICE_AT_END.exec(line);
+  if (m) {
+    const negative = m[1] !== '' || m[4] === '-' || /\(\s*\$?\s*[\d,]+[.,]\d{2}\s*\)/.test(line);
+    const cents = Number(m[2].replace(/,/g, '')) * 100 + Number(m[3]);
+    const cut = m.index + (/[\s:]/.test(line[m.index]) ? 1 : 0);
+    return { cents: negative ? -cents : cents, label: line.slice(0, cut).replace(/[:\s]+$/, '').trim() };
+  }
+  const d = DOLLARS_NO_POINT.exec(line);
+  if (d) {
+    const cut = d.index + (/[\s:]/.test(line[d.index]) ? 1 : 0);
+    return { cents: Number(d[1]), label: line.slice(0, cut).replace(/[:\s]+$/, '').trim() };
+  }
+  return null;
+}
+
+/** Name for an option line under a "$0.00" parent: "Big Hawaiian Pizza (SIXER)" already says it all. */
+function optionName(parentName, childName) {
+  const p = parentName.toLowerCase();
+  const c = childName.toLowerCase();
+  if (c.includes(p)) return childName;
+  if (p.includes(c)) return parentName;
+  return `${parentName}: ${childName}`;
 }
 
 /**
  * Parse receipt text. Amounts are in cents; extras are null when the receipt doesn't mention them.
  * Returns { items: [{ name, qty, cents }], subtotal, tax, tip, fees, discount, total }.
+ *
+ * Besides "name ... price" lines it copes with layouts that online orders and photos produce:
+ *  - names that wrap over several lines, with the price beside any one of them;
+ *  - the price alone on the line under its name;
+ *  - an item printed at $0.00 with its real price on the option line below
+ *    ("1 Big Hawaiian Pizza $0.00" / "Big Hawaiian Pizza (SIXER) $22.80").
  */
 export function parseReceipt(text) {
   const out = { items: [], subtotal: null, tax: null, tip: null, fees: null, discount: null, total: null };
   const add = (key, cents) => (out[key] = (out[key] ?? 0) + cents);
-  let pending = null; // a text line waiting for its price on the next line
+
+  let buffer = []; // text lines seen since the last price
+  let named = null; // the item (or $0.00 parent) whose wrapped name later text lines continue
+  let parent = null; // a $0.00 item waiting for its priced option line: { name, qty }
+
+  // Text lines that don't start a new item finish the name of whatever came just before.
+  const flushIntoName = (lines) => {
+    const words = lines.filter(isNameFragment).map(cleanFragment).filter(Boolean).join(' ');
+    if (named && words) named.name = `${named.name} ${words}`;
+  };
+  const lastQtyLine = () => {
+    for (let i = buffer.length - 1; i >= 0; i--) if (splitQty(buffer[i]).explicit) return i;
+    return -1;
+  };
 
   const lines = String(text ?? '')
     .split(/\r?\n/)
@@ -67,24 +124,40 @@ export function parseReceipt(text) {
     .filter(Boolean);
 
   for (const line of lines) {
-    const m = PRICE_AT_END.exec(line);
-    if (!m) {
-      pending = looksLikeLabel(line) ? line : null;
+    const price = priceOf(line);
+    if (!price) {
+      if (!looksLikeLabel(line)) continue;
+      // A new "2 Something" line ends any wrapped name above it.
+      if (splitQty(line).explicit) {
+        flushIntoName(buffer);
+        buffer = [];
+      }
+      buffer.push(line);
       continue;
     }
-    const negative = m[1] !== '' || m[4] === '-' || /\(\s*\$?\s*[\d,]+[.,]\d{2}\s*\)/.test(line);
-    let cents = Number(m[2].replace(/,/g, '')) * 100 + Number(m[3]);
-    if (negative) cents = -cents;
 
-    let label = line.slice(0, m.index + (/[\s:]/.test(line[m.index]) ? 1 : 0)).replace(/[:\s]+$/, '').trim();
+    let { cents, label } = price;
+    const q = lastQtyLine();
     if (!/[a-z]/i.test(label)) {
-      // Price-only line (or "2 x 6.50"-style leftovers): borrow the label from the line above.
-      if (!pending) continue;
-      label = `${label ? `${label} ` : ''}${pending}`.trim();
+      // Price on its own line: its name is the "2 Something…" line above (plus any wrap), or just the line above.
+      if (buffer.length === 0) continue;
+      const from = q >= 0 ? q : buffer.length - 1;
+      flushIntoName(buffer.slice(0, from));
+      label = `${label ? `${label} ` : ''}${buffer.slice(from).join(' ')}`.trim();
+    } else if (q >= 0 && buffer.length - q <= 2 && !splitQty(label).explicit) {
+      // Price beside the 2nd/3rd line of a wrapped name: "1 Dogfish Head 60 Minute" / "IPA $8.00".
+      flushIntoName(buffer.slice(0, q));
+      label = `${buffer.slice(q).join(' ')} ${label}`;
+    } else {
+      flushIntoName(buffer);
     }
-    pending = null;
+    buffer = [];
 
     const kind = classify(label, cents);
+    if (kind !== 'item') {
+      named = null;
+      parent = null;
+    }
     if (kind === 'skip') continue;
     if (kind === 'total') {
       out.total = Math.max(out.total ?? 0, Math.abs(cents)); // the biggest "total" is the one that matters
@@ -99,11 +172,24 @@ export function parseReceipt(text) {
       const prev = out.items[out.items.length - 1];
       prev.cents += cents;
       prev.name += ` (${label.replace(/^\s*\+\s*/, '').trim()})`;
-    } else if (cents !== 0) {
-      const { qty, name } = splitQty(label);
-      if (name) out.items.push({ name, qty, cents });
+    } else {
+      const { qty, name, explicit } = splitQty(label);
+      if (!name) continue;
+      if (cents === 0) {
+        // "$0.00" with a quantity is usually a parent whose option line carries the price.
+        parent = explicit ? { name, qty } : parent;
+        named = explicit ? parent : named;
+        continue;
+      }
+      const item = parent && !explicit
+        ? { name: optionName(parent.name, name), qty: parent.qty, cents }
+        : { name, qty, cents };
+      parent = null;
+      out.items.push(item);
+      named = item;
     }
   }
+  flushIntoName(buffer);
   return out;
 }
 

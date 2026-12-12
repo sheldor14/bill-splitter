@@ -280,7 +280,11 @@ export function initImport({ hasItems, onApply }) {
   });
 }
 
-/** Shrink big phone photos and make them grayscale: faster OCR and usually more accurate. */
+/**
+ * Resize and grayscale before OCR. Big phone photos are shrunk (faster); small screenshots are
+ * enlarged, because Tesseract misreads ~10px text badly ("$25.80" came out as "525.80").
+ * Tested on a 291×343 screenshot: anything from 2× to 3.5× read every price correctly.
+ */
 async function prepareImage(file) {
   let bitmap;
   try {
@@ -288,12 +292,14 @@ async function prepareImage(file) {
   } catch {
     throw new Error("this browser can't open that image type — try a JPG or PNG (or a screenshot)");
   }
-  const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height));
+  const long = Math.max(bitmap.width, bitmap.height);
+  const scale = long < 1000 ? Math.min(3, 1000 / long) : Math.min(1, 2000 / long);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   const ctx = canvas.getContext('2d');
   ctx.filter = 'grayscale(1) contrast(1.3)';
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
   return canvas;
