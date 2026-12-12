@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSplit, itemAmounts } from '../js/split.js';
+import { computeSplit, evenWithCaps, itemAmounts } from '../js/split.js';
 
 const people = [{ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bo' }, { id: 'c', name: 'Cy' }];
 const bill = (overrides = {}) => ({
@@ -125,6 +125,90 @@ test('everyone is within 1 cent of their exact share and breakdowns add up', () 
       const exact = r.subtotal ? (exactSub[j] * r.total) / r.subtotal : r.total / people.length;
       const p = r.people[j];
       assert.ok(Math.abs(p.total - exact) < 1, `person ${j} off by ${p.total - exact}`);
+      const listed = p.items.reduce((a, l) => a + l.cents, 0) - p.discount + p.tax + p.tip + p.fees + p.rounding;
+      assert.equal(listed, p.total);
+    });
+  }
+});
+
+test('uneven shares: 2 beers for Ann, 1 for Bo', () => {
+  const r = computeSplit(bill({
+    items: [item('6', ['a', 'b'], { qty: '3', uneven: true, weights: { a: '2', b: '1' } })],
+  }));
+  assert.deepEqual(r.people.map((p) => p.total), [1200, 600, 0]);
+  assert.equal(r.people[0].items[0].portion, '2 of 3');
+});
+
+test('uneven shares: half portions, blank counts default to 1, zero means none', () => {
+  const r = computeSplit(bill({
+    items: [item('30', ['a', 'b', 'c'], { uneven: true, weights: { a: '0.5', b: '', c: '1.5' } })],
+  }));
+  assert.deepEqual(r.people.map((p) => p.total), [500, 1000, 1500]);
+  const z = computeSplit(bill({ items: [item('10', ['a', 'b'], { uneven: true, weights: { a: '0', b: '1' } })] }));
+  assert.deepEqual(z.people.map((p) => p.total), [0, 1000, 0]);
+});
+
+test('weights are ignored unless the item is marked uneven', () => {
+  const r = computeSplit(bill({ items: [item('9', ['a', 'b', 'c'], { weights: { a: '5' } })] }));
+  assert.deepEqual(r.people.map((p) => p.total), [300, 300, 300]);
+});
+
+test('even tax and fees: equal among people who ordered, not by amount', () => {
+  const r = computeSplit(bill({
+    items: [item('30', ['a']), item('10', ['b'])], // Cy ordered nothing
+    tax: { mode: 'amount', value: '4' },
+    fees: '6',
+    evenly: { tax: true, fees: true, discount: false },
+  }));
+  assert.deepEqual(r.people.map((p) => p.tax), [200, 200, 0]);
+  assert.deepEqual(r.people.map((p) => p.fees), [300, 300, 0]);
+  assert.deepEqual(r.people.map((p) => p.total), [3500, 1500, 0]);
+});
+
+test('by-order tax still works when switched off', () => {
+  const r = computeSplit(bill({
+    items: [item('30', ['a']), item('10', ['b'])],
+    tax: { mode: 'amount', value: '4' },
+    evenly: { tax: false, fees: true, discount: true },
+  }));
+  assert.deepEqual(r.people.map((p) => p.tax), [300, 100, 0]);
+});
+
+test('even discount is equal, but never more than what someone ordered', () => {
+  const r = computeSplit(bill({
+    items: [item('30', ['a']), item('10', ['b']), item('2', ['c'])],
+    discount: '9',
+    evenly: { tax: true, fees: true, discount: true },
+  }));
+  // $3 each would push Cy's $2 coffee below zero, so Cy gets $2 off and the other $1 is shared.
+  assert.deepEqual(r.people.map((p) => p.discount), [350, 350, 200]);
+  assert.deepEqual(r.people.map((p) => p.total), [2650, 650, 0]);
+  assert.equal(r.total, 3300);
+});
+
+test('evenWithCaps', () => {
+  assert.deepEqual(evenWithCaps(9, [10, 10, 10]), [3, 3, 3]);
+  assert.deepEqual(evenWithCaps(9, [10, 10, 2]), [3.5, 3.5, 2]);
+  assert.deepEqual(evenWithCaps(5, [1, 0, 10]), [1, 0, 4]);
+  assert.deepEqual(evenWithCaps(0, [1, 1]), [0, 0]);
+});
+
+test('everything still adds up with uneven shares and even extras', () => {
+  for (let i = 0; i < 300; i++) {
+    const items = Array.from({ length: 4 }, (_, k) => item(((i * 13 + k * 7) % 3000 / 100 + 0.01).toFixed(2),
+      people.filter((_, j) => (i + k + j) % 3).map((p) => p.id),
+      { uneven: (i + k) % 2 === 0, weights: { a: String((i % 3) + 1), b: '0.5', c: String(k) } }));
+    const r = computeSplit(bill({
+      items,
+      tax: { mode: 'percent', value: '8.25' },
+      tip: { mode: 'percent', value: '20', base: 'pretax' },
+      fees: '3.99',
+      discount: ((i * 3) % 1500 / 100).toFixed(2),
+      evenly: { tax: i % 2 === 0, fees: i % 3 !== 0, discount: i % 4 !== 0 },
+    }));
+    assert.equal(sum(r), r.total);
+    r.people.forEach((p) => {
+      assert.ok(p.total >= 0, `negative total ${p.total}`);
       const listed = p.items.reduce((a, l) => a + l.cents, 0) - p.discount + p.tax + p.tip + p.fees + p.rounding;
       assert.equal(listed, p.total);
     });

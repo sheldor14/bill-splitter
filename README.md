@@ -9,9 +9,11 @@ Split a bill by item, with tax, tip, fees and discounts shared fairly. Static si
 - **Price boxes that behave**: clicking one selects it so typing replaces the value (no stray leading `0`), `$` and commas are ignored, and it tidies to `12.50` when you leave it.
 - **Unit price or line total**: each item has an *each / total* toggle; the other number is shown underneath (`= $6.50 each`). Flipping the toggle keeps the same line total.
 - **Math in any money box**: `3*4.50`, `12.99+2`, `(40-5)/2`.
+- **Import a receipt**: paste the text of an order email or receipt, drop a saved email (`.eml`), or take/upload a photo (read on your device with [Tesseract.js](https://github.com/naptha/tesseract.js), nothing is uploaded). You review and fix the items, tax, tip, fees and discount before they're added, and it tells you whether everything matches the receipt's total.
 - **Shared items**: tap people's names on an item (or *Everyone*) to split it between them.
+- **Uneven shares**: turn on *Uneven* for an item to give people counts — 2 beers for Ann, 1 for Bo, or half portions.
 - **Tax & tip as % or $**, tip presets (15/18/20/22%), and an option to tip on the after-tax total.
-- **Fees and discounts**, shared in proportion to what each person ordered.
+- **Fees and discounts.** Tax, fees and discount each have a *by order / evenly* switch (evenly by default; evenly = equal among people who ordered something). An even discount never takes anyone below $0. Tip is always shared by order.
 - **Fair pennies**: each person's total is rounded once at the end (not per item), so nobody is more than 1¢ off their exact share and the shares add up to the real total. When a penny truly can't split evenly (like $10 between 3), the summary says so and lets you pick who takes it; each breakdown shows a *Rounding* line.
 - **Who paid**: pick the payer and each card says who owes them.
 - **Per-person breakdown**: expand anyone to see their items, tax and tip.
@@ -43,7 +45,9 @@ npm test
 | File | What it does |
 | --- | --- |
 | `index.html`, `css/style.css` | Page and styles |
-| `js/money.js` | Parsing/formatting prices in cents, the arithmetic evaluator, penny-exact `allocate` |
+| `js/money.js` | Parsing/formatting prices in cents, the arithmetic evaluator, penny-exact rounding (`roundShares`) |
 | `js/split.js` | Turns the bill into per-person totals |
 | `js/state.js` | Default bill, localStorage, share-link encoding |
+| `js/receipt.js` | Receipt text and `.eml` parsing (pure, tested) |
+| `js/import.js` | Import dialog, photo reading, review step |
 | `js/app.js` | UI wiring |

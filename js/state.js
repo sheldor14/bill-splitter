@@ -6,7 +6,7 @@ const STORAGE_KEY = 'bill-splitter:v1';
 export const newId = () => Math.random().toString(36).slice(2, 8);
 
 export function blankItem(people) {
-  return { id: newId(), name: '', qty: '1', price: '', mode: 'each', people: people.map((p) => p.id) };
+  return { id: newId(), name: '', qty: '1', price: '', mode: 'each', people: people.map((p) => p.id), uneven: false, weights: {} };
 }
 
 export function defaultState() {
@@ -22,6 +22,8 @@ export function defaultState() {
     tip: { mode: 'percent', value: '', base: 'pretax' },
     fees: '',
     discount: '',
+    // true = share equally among people who ordered something; false = in proportion to what they ordered
+    evenly: { tax: true, fees: true, discount: true },
     payer: null,
     pennyTo: null, // who takes a penny that can't split evenly; null = first person in the tie
   };
@@ -40,6 +42,10 @@ export function normalize(raw) {
         price: String(it.price ?? ''),
         mode: it.mode === 'total' ? 'total' : 'each',
         people: Array.isArray(it.people) ? it.people.map(String) : [],
+        uneven: it.uneven === true,
+        weights: it.weights && typeof it.weights === 'object'
+          ? Object.fromEntries(Object.entries(it.weights).map(([k, v]) => [String(k), String(v)]))
+          : {},
       }))
     : base.items;
   return {
@@ -50,6 +56,7 @@ export function normalize(raw) {
     tip: { ...base.tip, ...(raw.tip || {}) },
     fees: String(raw.fees ?? ''),
     discount: String(raw.discount ?? ''),
+    evenly: { ...base.evenly, ...(raw.evenly || {}) },
     payer: people.some((p) => p.id === raw.payer) ? raw.payer : null,
     pennyTo: people.some((p) => p.id === raw.pennyTo) ? raw.pennyTo : null,
   };

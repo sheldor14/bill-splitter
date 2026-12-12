@@ -1,5 +1,6 @@
 import { centsToInput, formatCents, parseMoney, parseNumber } from './money.js';
-import { computeSplit } from './split.js';
+import { computeSplit, itemWeight } from './split.js';
+import { initImport } from './import.js';
 import { blankItem, decodeShare, defaultState, encodeShare, loadSaved, newId, normalize, save } from './state.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -268,8 +269,60 @@ function itemRow(item) {
     ),
     h('div', { class: 'item-sub' },
       chips,
-      h('span', { class: 'hint', 'data-hint': item.id }),
+      h('span', { class: 'sub-right' },
+        h('span', { class: 'hint', 'data-hint': item.id }),
+        h('button', {
+          type: 'button',
+          class: `link ${item.uneven ? 'on' : ''}`,
+          'aria-pressed': String(item.uneven),
+          title: 'Split this item by counts, e.g. 2 beers for Ann, 1 for Bo',
+          onclick: () => {
+            item.uneven = !item.uneven;
+            commit({ structure: true });
+          },
+        }, 'Uneven'),
+      ),
     ),
+    item.uneven ? sharesRow(item) : null,
+  );
+}
+
+/** −/+ counts for each person on an unevenly split item. */
+function sharesRow(item) {
+  const sharers = state.people.filter((p) => item.people.includes(p.id));
+  if (sharers.length === 0) return h('div', { class: 'shares empty' }, 'Pick who shared this item first.');
+  const setWeight = (id, value) => {
+    item.weights[id] = value;
+    commit();
+  };
+  return h('div', { class: 'shares' },
+    sharers.map((p) => {
+      const input = h('input', {
+        type: 'text',
+        inputmode: 'decimal',
+        autocomplete: 'off',
+        value: item.weights[p.id] ?? '1',
+        'aria-label': `${labelFor(p.id)}'s share count`,
+        onfocus: (e) => selectAll(e.target),
+        oninput: (e) => {
+          markValidity(e.target);
+          setWeight(p.id, e.target.value);
+        },
+      });
+      const step = (delta) => () => {
+        const now = parseNumber(input.value);
+        const next = Math.max(0, (Number.isFinite(now) ? now : 1) + delta);
+        input.value = String(Math.round(next * 100) / 100);
+        markValidity(input);
+        setWeight(p.id, input.value);
+      };
+      return h('span', { class: 'share' },
+        h('span', { class: 'share-name' }, labelFor(p.id)),
+        h('button', { type: 'button', class: 'step', 'aria-label': `One less for ${labelFor(p.id)}`, onclick: step(-1) }, '−'),
+        input,
+        h('button', { type: 'button', class: 'step', 'aria-label': `One more for ${labelFor(p.id)}`, onclick: step(1) }, '+'),
+      );
+    }),
   );
 }
 
@@ -323,6 +376,13 @@ function initExtras() {
       renderExtras();
     }),
   );
+  document.querySelectorAll('[data-split] button').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      state.evenly[btn.closest('[data-split]').dataset.split] = btn.dataset.even === 'true';
+      commit();
+      renderExtras();
+    }),
+  );
   $('#tip-posttax').addEventListener('change', (e) => {
     state.tip.base = e.target.checked ? 'posttax' : 'pretax';
     commit();
@@ -357,6 +417,14 @@ function renderExtras() {
     markValidity($(`#${key}`));
   }
   $('#tip-posttax').checked = state.tip.base === 'posttax';
+  document.querySelectorAll('[data-split]').forEach((group) => {
+    const even = state.evenly[group.dataset.split] === true;
+    group.querySelectorAll('button').forEach((b) => {
+      const on = (b.dataset.even === 'true') === even;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  });
   const tipPct = state.tip.mode === 'percent' ? parseNumber(state.tip.value) : NaN;
   document.querySelectorAll('#tip-presets [data-tip]').forEach((b) => {
     b.classList.toggle('on', Number(b.dataset.tip) === tipPct || (b.dataset.tip === '0' && state.tip.value === '' ));
@@ -414,11 +482,19 @@ function renderResults() {
     const el = document.querySelector(`[data-hint="${it.id}"]`);
     if (!el) continue;
     const item = state.items.find((x) => x.id === it.id);
-    el.textContent = !item.price.trim() || it.qty === 1
+    const priceHint = !item.price.trim() || it.qty === 1
       ? ''
       : item.mode === 'each'
         ? `= ${formatCents(it.line)} total`
         : `= ${formatCents(it.unit)} each`;
+    // Counts that don't match the quantity still work (they're used as ratios), but it's often a typo.
+    const counted = item.uneven
+      ? item.people.filter((id) => state.people.some((p) => p.id === id)).reduce((a, id) => a + itemWeight(item, id), 0)
+      : null;
+    const countHint = counted !== null && it.qty > 1 && Number.isInteger(it.qty) && Math.abs(counted - it.qty) > 1e-9
+      ? `counts add to ${Math.round(counted * 100) / 100}, qty is ${it.qty}`
+      : '';
+    el.textContent = [priceHint, countHint].filter(Boolean).join(' · ');
     el.closest('.item').classList.toggle('unassigned', !it.assigned && it.line !== 0);
   }
 
@@ -462,7 +538,7 @@ function renderResults() {
             h('tbody', {},
               p.items.map((it) =>
                 h('tr', {},
-                  h('td', {}, it.name, it.sharedWith > 1 ? h('small', {}, ` ÷${it.sharedWith}`) : null),
+                  h('td', {}, it.name, it.portion ? h('small', {}, ` ${it.portion}`) : it.sharedWith > 1 ? h('small', {}, ` ÷${it.sharedWith}`) : null),
                   h('td', {}, formatCents(it.cents)),
                 ),
               ),
@@ -548,6 +624,41 @@ window.addEventListener('storage', (e) => {
     state = normalize(JSON.parse(e.newValue));
     renderAll();
   }
+});
+
+const isBlank = (it) => !it.name.trim() && !it.price.trim();
+
+initImport({
+  hasItems: () => state.items.some((it) => !isBlank(it)),
+  onApply: ({ items, extras, replace, subject }) => {
+    const kept = replace ? [] : state.items.filter((it) => !isBlank(it));
+    // Receipts list line totals, so import in "total" mode; the each-price shows as a hint.
+    const added = items.map((it) => ({
+      ...blankItem(state.people),
+      name: it.name,
+      qty: it.qty,
+      price: centsToInput(it.cents),
+      mode: 'total',
+    }));
+    state.items = [...kept, ...added];
+    if (state.items.length === 0) state.items.push(blankItem(state.people));
+    // Replacing means a fresh bill from this receipt: drop extras it doesn't mention.
+    if (replace) {
+      state.tax = { ...state.tax, value: '' };
+      state.tip = { ...state.tip, value: '' };
+      state.fees = '';
+      state.discount = '';
+    }
+    // Receipts state tax and tip in dollars, so switch those boxes to $ amounts.
+    if ('tax' in extras) state.tax = { ...state.tax, mode: 'amount', value: centsToInput(extras.tax) };
+    if ('tip' in extras) state.tip = { ...state.tip, mode: 'amount', value: centsToInput(extras.tip) };
+    if ('fees' in extras) state.fees = centsToInput(extras.fees);
+    if ('discount' in extras) state.discount = centsToInput(extras.discount);
+    if (!state.title.trim() && subject) state.title = subject.replace(/^(re|fwd?):\s*/i, '').slice(0, 80);
+    save(state);
+    renderAll();
+    toast(`Added ${added.length} item${added.length === 1 ? '' : 's'} — tap names to say who had what`);
+  },
 });
 
 initExtras();

@@ -27,7 +27,10 @@
       </section>
 
       <section class="card">
-        <h2>Items</h2>
+        <div class="card-head">
+          <h2>Items</h2>
+          <button id="import-open" type="button" class="primary small">Import receipt</button>
+        </div>
         <p class="tip-text">Type a price as the unit price (<b>each</b>) or the line <b>total</b>. Math works too: <code>3*4.50</code>. Press Enter to add another item.</p>
         <ul id="items" class="items"></ul>
         <button id="add-item" type="button" class="add">+ Add item</button>
@@ -36,13 +39,16 @@
       <section class="card">
         <h2>Tax, tip &amp; extras</h2>
         <div class="extras">
-          <label class="extra">
+          <div class="extra">
             <span>Tax</span>
-            <span class="money-field"><input id="tax" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></span>
+            <span class="money-field"><input id="tax" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Tax"></span>
             <span class="seg" data-for="tax">
               <button type="button" data-mode="percent">%</button><button type="button" data-mode="amount">$</button>
             </span>
-          </label>
+            <span class="seg small split" data-split="tax" role="group" aria-label="How to split tax">
+              <button type="button" data-even="false">by order</button><button type="button" data-even="true">evenly</button>
+            </span>
+          </div>
 
           <div class="extra">
             <span>Tip</span>
@@ -50,6 +56,7 @@
             <span class="seg" data-for="tip">
               <button type="button" data-mode="percent">%</button><button type="button" data-mode="amount">$</button>
             </span>
+            <small>split by order</small>
           </div>
           <div class="presets" id="tip-presets">
             <button type="button" data-tip="0">None</button>
@@ -60,16 +67,20 @@
             <label class="check"><input id="tip-posttax" type="checkbox"> tip on total after tax</label>
           </div>
 
-          <label class="extra">
+          <div class="extra">
             <span>Fees</span>
-            <span class="money-field dollar"><input id="fees" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
-            <small>delivery, service…</small>
-          </label>
-          <label class="extra">
+            <span class="money-field dollar"><input id="fees" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Fees (delivery, service)" title="Delivery, service and other fees"></span>
+            <span class="seg small split" data-split="fees" role="group" aria-label="How to split fees">
+              <button type="button" data-even="false">by order</button><button type="button" data-even="true">evenly</button>
+            </span>
+          </div>
+          <div class="extra">
             <span>Discount</span>
-            <span class="money-field dollar"><input id="discount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
-            <small>coupon, promo…</small>
-          </label>
+            <span class="money-field dollar"><input id="discount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Discount (coupon, promo)" title="Coupons, promos and other savings"></span>
+            <span class="seg small split" data-split="discount" role="group" aria-label="How to split discount">
+              <button type="button" data-even="false">by order</button><button type="button" data-even="true">evenly</button>
+            </span>
+          </div>
         </div>
       </section>
     </div>
@@ -84,10 +95,52 @@
           <select id="payer"><option value="">— nobody yet —</option></select>
         </label>
         <ul id="results" class="results"></ul>
-        <p class="tip-text">Tax, tip, fees and discounts are shared in proportion to what each person ordered. Each person's total is rounded once, so nobody is more than 1¢ off their exact share and everything adds up to the real total.</p>
+        <p class="tip-text">Tip is shared in proportion to what each person ordered; tax, fees and discount follow their <b>by order / evenly</b> switch (evenly = equal among people who ordered something). Each person's total is rounded once, so nobody is more than 1¢ off their exact share and everything adds up to the real total.</p>
       </section>
     </div>
   </main>
+
+  <dialog id="import" class="import" aria-labelledby="import-title">
+    <div class="import-inner">
+      <div class="card-head">
+        <h2 id="import-title">Import receipt</h2>
+        <button type="button" class="icon" data-close aria-label="Close">×</button>
+      </div>
+
+      <section id="import-source">
+        <label id="import-drop" class="drop">
+          <input id="import-file" type="file" accept="image/*,.eml,.txt,.html,.htm,message/rfc822" hidden>
+          <b>Choose a photo or email file</b>
+          <span>or drop one here · or paste a screenshot (Ctrl+V)</span>
+        </label>
+        <p class="tip-text">Photos are read on your device; nothing is uploaded. Save an order email as <code>.eml</code> (Gmail: ⋮ → Download message) or just copy its text below.</p>
+        <textarea id="import-text" rows="9" placeholder="…or paste the receipt text here (from an order email, PDF, website…)"></textarea>
+        <p id="import-status" class="status" role="status" aria-live="polite"></p>
+        <div class="row-end">
+          <button type="button" data-close>Cancel</button>
+          <button id="import-read" type="button" class="primary">Read receipt</button>
+        </div>
+      </section>
+
+      <section id="import-review" hidden>
+        <p class="tip-text">Check what was found. Untick or fix anything that's wrong; every item is shared by everyone until you change it.</p>
+        <div class="review-wrap">
+          <table class="review">
+            <thead><tr><th></th><th>Item</th><th>Qty</th><th>Line total</th><th></th></tr></thead>
+            <tbody id="review-items"></tbody>
+          </table>
+        </div>
+        <button id="review-add" type="button" class="add">+ Add a line</button>
+        <div id="review-extras" class="review-extras"></div>
+        <p id="review-check" class="check-line"></p>
+        <label id="review-replace-row" class="check"><input id="review-replace" type="checkbox"> Replace the items already on the bill</label>
+        <div class="row-end">
+          <button id="review-back" type="button">Back</button>
+          <button id="review-apply" type="button" class="primary">Add to bill</button>
+        </div>
+      </section>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>

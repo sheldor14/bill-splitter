@@ -256,3 +256,78 @@ button.icon:hover { color: var(--danger); }
 
 .penny { background: var(--accent-soft); padding: 8px 10px; border-radius: 8px; font-size: 0.9rem; margin: 0 0 12px; }
 .penny select { padding: 2px 6px; margin: 0 2px; }
+
+/* ---------- uneven shares & split switches ---------- */
+
+.extra { flex-wrap: wrap; }
+.seg.split { margin-left: auto; }
+.sub-right { display: inline-flex; align-items: center; gap: 10px; flex: none; }
+button.link {
+  border: none; background: none; padding: 2px 4px;
+  color: var(--muted); font-size: 0.85rem; text-decoration: underline dotted;
+}
+button.link.on { color: var(--accent); font-weight: 600; text-decoration: none; }
+.shares { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.shares.empty { color: var(--muted); font-size: 0.85rem; }
+.share { display: inline-flex; align-items: center; gap: 4px; font-size: 0.9rem; }
+.share-name { margin-right: 2px; }
+.share input { width: 42px; text-align: center; padding: 4px; }
+.share .step { padding: 2px 8px; line-height: 1.2; }
+
+/* ---------- receipt import ---------- */
+
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.card-head h2 { margin: 0; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--card); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+button.primary:disabled { opacity: 0.5; cursor: progress; }
+button.small { padding: 4px 10px; font-size: 0.85rem; }
+
+dialog.import {
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--text);
+}
+dialog.import::backdrop { background: rgb(0 0 0 / 0.45); }
+.import-inner { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.import section { display: flex; flex-direction: column; gap: 10px; }
+.import section[hidden] { display: none; }
+
+.drop {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 18px; border: 2px dashed var(--line); border-radius: var(--radius);
+  cursor: pointer; text-align: center;
+}
+.drop b { color: var(--accent); }
+.drop span { color: var(--muted); font-size: 0.85rem; }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+
+.import textarea {
+  width: 100%; resize: vertical; font: 0.85rem/1.4 ui-monospace, Consolas, monospace;
+  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px;
+}
+.status { margin: 0; min-height: 1.2em; font-size: 0.9rem; color: var(--muted); }
+.status.error { color: var(--danger); }
+.row-end { display: flex; justify-content: flex-end; gap: 8px; }
+
+.review-wrap { max-height: 45vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.review { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.review th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px; position: sticky; top: 0; background: var(--card); }
+.review td { padding: 4px; border-top: 1px solid var(--line); }
+.review td:first-child, .review th:first-child { width: 28px; text-align: center; }
+.review .r-name { width: 100%; }
+.review .r-qty { width: 48px; text-align: center; }
+.review .money-field { width: 104px; }
+.review tr.off input[type="text"] { opacity: 0.45; text-decoration: line-through; }
+
+.review-extras { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.review-extra { display: inline-flex; align-items: center; gap: 6px; }
+.review-extra .money-field { width: 96px; }
+.check-line { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--bg); font-size: 0.9rem; }
+.check-line.ok { background: var(--accent-soft); color: var(--accent); }
+.check-line.bad { background: var(--warn-bg); color: var(--warn-text); }
+.review-wrap + .add { margin-top: 0; }
