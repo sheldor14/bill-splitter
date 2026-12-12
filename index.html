@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bill Splitter</title>
+  <meta name="description" content="Split a bill by item, with tax, tip and fees shared fairly.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧾</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="top">
+    <input id="title" class="title" type="text" placeholder="Bill Splitter" aria-label="Bill name" autocomplete="off">
+    <div class="actions">
+      <button id="share" type="button">Share link</button>
+      <button id="copy" type="button">Copy summary</button>
+      <button id="reset" type="button" class="danger">New bill</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="col">
+      <section class="card">
+        <h2>People</h2>
+        <ul id="people" class="people"></ul>
+        <button id="add-person" type="button" class="add">+ Add person</button>
+      </section>
+
+      <section class="card">
+        <h2>Items</h2>
+        <p class="tip-text">Type a price as the unit price (<b>each</b>) or the line <b>total</b>. Math works too: <code>3*4.50</code>. Press Enter to add another item.</p>
+        <ul id="items" class="items"></ul>
+        <button id="add-item" type="button" class="add">+ Add item</button>
+      </section>
+
+      <section class="card">
+        <h2>Tax, tip &amp; extras</h2>
+        <div class="extras">
+          <label class="extra">
+            <span>Tax</span>
+            <span class="money-field"><input id="tax" type="text" inputmode="decimal" autocomplete="off" placeholder="0"></span>
+            <span class="seg" data-for="tax">
+              <button type="button" data-mode="percent">%</button><button type="button" data-mode="amount">$</button>
+            </span>
+          </label>
+
+          <div class="extra">
+            <span>Tip</span>
+            <span class="money-field"><input id="tip" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Tip"></span>
+            <span class="seg" data-for="tip">
+              <button type="button" data-mode="percent">%</button><button type="button" data-mode="amount">$</button>
+            </span>
+          </div>
+          <div class="presets" id="tip-presets">
+            <button type="button" data-tip="0">None</button>
+            <button type="button" data-tip="15">15%</button>
+            <button type="button" data-tip="18">18%</button>
+            <button type="button" data-tip="20">20%</button>
+            <button type="button" data-tip="22">22%</button>
+            <label class="check"><input id="tip-posttax" type="checkbox"> tip on total after tax</label>
+          </div>
+
+          <label class="extra">
+            <span>Fees</span>
+            <span class="money-field dollar"><input id="fees" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+            <small>delivery, service…</small>
+          </label>
+          <label class="extra">
+            <span>Discount</span>
+            <span class="money-field dollar"><input id="discount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00"></span>
+            <small>coupon, promo…</small>
+          </label>
+        </div>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card sticky">
+        <h2>Summary</h2>
+        <dl id="totals" class="totals"></dl>
+        <p id="warning" class="warning" hidden></p>
+        <p id="penny" class="penny" hidden></p>
+        <label class="payer">Paid by
+          <select id="payer"><option value="">— nobody yet —</option></select>
+        </label>
+        <ul id="results" class="results"></ul>
+        <p class="tip-text">Tax, tip, fees and discounts are shared in proportion to what each person ordered. Each person's total is rounded once, so nobody is more than 1¢ off their exact share and everything adds up to the real total.</p>
+      </section>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
