@@ -1,6 +1,7 @@
 import { centsToInput, formatCents, parseMoney, parseNumber } from './money.js';
 import { computeSplit, itemWeight } from './split.js';
 import { initImport } from './import.js';
+import { cleanUsername, venmoLink } from './venmo.js';
 import { blankItem, decodeShare, defaultState, encodeShare, loadSaved, newId, normalize, save } from './state.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -125,13 +126,30 @@ function renderPeople() {
           'aria-label': `Remove ${personLabel(person, i)}`,
           onclick: () => removePerson(person.id),
         }, '×'),
+        h('span', { class: 'venmo-field' },
+          h('input', {
+            type: 'text',
+            value: person.venmo ?? '',
+            placeholder: 'Venmo username',
+            'aria-label': `Venmo username for person ${i + 1} (optional)`,
+            autocomplete: 'off',
+            autocapitalize: 'off',
+            spellcheck: 'false',
+            oninput: (e) => {
+              person.venmo = e.target.value;
+              const v = e.target.value.trim();
+              e.target.classList.toggle('invalid', v !== '' && !cleanUsername(v));
+              commit();
+            },
+          }),
+        ),
       ),
     ),
   );
 }
 
 function addPerson() {
-  const person = { id: newId(), name: '' };
+  const person = { id: newId(), name: '', venmo: '' };
   state.people.push(person);
   // A new person probably shared the stuff everyone shared, so add them to items that had everyone.
   const prevIds = state.people.slice(0, -1).map((p) => p.id);
@@ -551,9 +569,45 @@ function renderResults() {
             ),
           ),
         ),
+        venmoActions(p),
       );
     }),
   );
+  renderVenmoHint(r);
+}
+
+const personById = (id) => state.people.find((p) => p.id === id);
+const venmoNote = () => state.title.trim() || 'Bill split';
+
+/**
+ * Venmo buttons under a person's card, once a payer is picked:
+ *  - "Request" for the payer to send to this person (needs this person's username);
+ *  - "Pay" for this person to pay the payer (needs the payer's username).
+ */
+function venmoActions(p) {
+  const payerId = state.payer;
+  if (!payerId || p.id === payerId || p.total <= 0) return null;
+  const payerName = labelFor(payerId);
+  const request = venmoLink('charge', personById(p.id)?.venmo, p.total, venmoNote());
+  const pay = venmoLink('pay', personById(payerId)?.venmo, p.total, venmoNote());
+  if (!request && !pay) return null;
+  const link = (href, text, title) => h('a', { class: 'venmo-btn', href, target: '_blank', rel: 'noopener', title }, text);
+  return h('div', { class: 'venmo-actions' },
+    request ? link(request, `Request ${formatCents(p.total)} on Venmo`, `For ${payerName}: opens Venmo to request this from ${labelFor(p.id)}`) : null,
+    pay ? link(pay, `Pay ${payerName} on Venmo`, `For ${labelFor(p.id)}: opens Venmo to pay ${payerName}`) : null,
+  );
+}
+
+/** Nudge toward adding usernames when a payer is picked but no Venmo links can be made yet. */
+function renderVenmoHint(r) {
+  const hint = $('#venmo-hint');
+  const owing = r.people.filter((p) => p.id !== state.payer && p.total > 0);
+  const payerHas = !!cleanUsername(personById(state.payer)?.venmo);
+  const anyRequest = owing.some((p) => cleanUsername(personById(p.id)?.venmo));
+  hint.hidden = !state.payer || owing.length === 0 || payerHas || anyRequest;
+  hint.textContent = state.payer
+    ? `Add ${labelFor(state.payer)}'s Venmo username (under their name) to get pay links for everyone, or add others' usernames to request from them.`
+    : '';
 }
 
 function renderLists() {
@@ -574,10 +628,15 @@ function summaryText() {
   const r = computeSplit(state);
   const lines = [`${state.title.trim() || 'Bill'} — total ${formatCents(r.total)}`];
   const payerName = state.payer ? labelFor(state.payer) : null;
+  const payerVenmo = state.payer ? personById(state.payer)?.venmo : '';
   for (const p of r.people) {
     const name = labelFor(p.id);
     let suffix = '';
-    if (payerName && p.id !== state.payer && p.total !== 0) suffix = ` → owes ${payerName}`;
+    if (payerName && p.id !== state.payer && p.total !== 0) {
+      // With the payer's username, each line gets a one-tap link to pay them that exact amount.
+      const pay = venmoLink('pay', payerVenmo, p.total, venmoNote());
+      suffix = pay ? ` → pay ${payerName} on Venmo: ${pay}` : ` → owes ${payerName}`;
+    }
     if (p.id === state.payer) suffix = ' (paid)';
     lines.push(`${name}: ${formatCents(p.total)}${suffix}`);
   }

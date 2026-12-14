@@ -16,6 +16,7 @@ Split a bill by item, with tax, tip, fees and discounts shared fairly. Static si
 - **Fees and discounts.** Tax, fees and discount each have a *by order / evenly* switch (evenly by default; evenly = equal among people who ordered something). An even discount never takes anyone below $0. Tip is always shared by order.
 - **Fair pennies**: each person's total is rounded once at the end (not per item), so nobody is more than 1¢ off their exact share and the shares add up to the real total. When a penny truly can't split evenly (like $10 between 3), the summary says so and lets you pick who takes it; each breakdown shows a *Rounding* line.
 - **Who paid**: pick the payer and each card says who owes them.
+- **Venmo links**: add Venmo usernames under people's names. The payer gets a *Request* button for each person, and everyone gets a *Pay* button (and a link in the copied summary) that opens Venmo with the exact amount and the bill name filled in, set to private. Venmo's API is closed to new apps, so these use Venmo's [payment links](https://venmo.com/paymentlinks); nothing is sent until you confirm in Venmo.
 - **Per-person breakdown**: expand anyone to see their items, tax and tip.
 - **Share link**: the whole bill is packed into the URL, so whoever opens it gets a copy — no account or server.
 - **Copy summary**: plain-text totals ready to paste into a group chat.
@@ -48,6 +49,7 @@ npm test
 | `js/money.js` | Parsing/formatting prices in cents, the arithmetic evaluator, penny-exact rounding (`roundShares`) |
 | `js/split.js` | Turns the bill into per-person totals |
 | `js/state.js` | Default bill, localStorage, share-link encoding |
+| `js/venmo.js` | Venmo payment-link builder |
 | `js/receipt.js` | Receipt text and `.eml` parsing (pure, tested) |
 | `js/import.js` | Import dialog, photo reading, review step |
 | `js/app.js` | UI wiring |

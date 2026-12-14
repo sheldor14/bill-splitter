@@ -11,8 +11,8 @@ export function blankItem(people) {
 
 export function defaultState() {
   const people = [
-    { id: newId(), name: '' },
-    { id: newId(), name: '' },
+    { id: newId(), name: '', venmo: '' },
+    { id: newId(), name: '', venmo: '' },
   ];
   return {
     title: '',
@@ -33,7 +33,7 @@ export function defaultState() {
 export function normalize(raw) {
   const base = defaultState();
   if (!raw || typeof raw !== 'object') return base;
-  const people = Array.isArray(raw.people) ? raw.people.map((p) => ({ id: String(p.id), name: String(p.name ?? '') })) : base.people;
+  const people = Array.isArray(raw.people) ? raw.people.map((p) => ({ id: String(p.id), name: String(p.name ?? ''), venmo: String(p.venmo ?? '') })) : base.people;
   const items = Array.isArray(raw.items)
     ? raw.items.map((it) => ({
         id: String(it.id ?? newId()),

@@ -331,3 +331,19 @@ dialog.import::backdrop { background: rgb(0 0 0 / 0.45); }
 .check-line.ok { background: var(--accent-soft); color: var(--accent); }
 .check-line.bad { background: var(--warn-bg); color: var(--warn-text); }
 .review-wrap + .add { margin-top: 0; }
+
+/* ---------- Venmo ---------- */
+
+.person { flex-wrap: wrap; }
+.venmo-field { position: relative; display: flex; flex-basis: 100%; margin-right: 34px; }
+.venmo-field::before {
+  content: "@"; position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  color: var(--muted); pointer-events: none; font-size: 0.85rem;
+}
+.venmo-field input { flex: 1; padding: 4px 8px 4px 24px; font-size: 0.85rem; }
+.venmo-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.venmo-btn {
+  display: inline-block; padding: 5px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+  text-decoration: none; color: #fff; background: #008cff;
+}
+.venmo-btn:hover { filter: brightness(1.1); }
